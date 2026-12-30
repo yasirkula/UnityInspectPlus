@@ -222,6 +222,9 @@ namespace InspectPlusNamespace
 				if( !string.IsNullOrEmpty( searchTerm ) )
 					menu.AddItem( new GUIContent( "Reset Search" ), false, () => SetSearchTerm( null ) );
 
+                if (Obj != null && Obj is not ValueType)
+                    menu.AddItem(new GUIContent("Set to Null"), false, () => SetValue(null));
+
 				menu.ShowAsContext();
 			}
 
@@ -332,40 +335,41 @@ namespace InspectPlusNamespace
 
 			if( EditorGUI.EndChangeCheck() )
 			{
-				Object modifiedPrefabInstance = null;
-				DebugModeEntry _parent = parent;
-				while( _parent != null )
-				{
-					if( _parent.Obj as Object )
-					{
-						Undo.RecordObject( (Object) _parent.Obj, "Change Value" );
-						if( _parent.Obj is Component )
-							Undo.RecordObject( ( (Component) _parent.Obj ).gameObject, "Change Value" ); // Required for at least name and tag properties
-
-						if( PrefabUtility.IsPartOfPrefabInstance( (Object) _parent.Obj ) )
-							modifiedPrefabInstance = _parent.Obj as Object;
-
-						break;
-					}
-
-					_parent = _parent.parent;
-				}
-
-				if( !ReferenceEquals( Obj, newValue ) && newValue != null && Obj.GetType() != newValue.GetType() )
-					PoolLists();
-
-				Obj = newValue;
-				Variable.Set( parent != null ? parent.Obj : null, newValue );
-				Refresh();
-
-				if( modifiedPrefabInstance != null )
-					PrefabUtility.RecordPrefabInstancePropertyModifications( (Object) _parent.Obj ); // Required for prefab modifications (without this, Redo doesn't work for prefab variables)
-
+                SetValue(newValue);
 				GUIUtility.ExitGUI();
 			}
 
 			return true;
 		}
+
+        protected void SetValue(object value)
+        {
+            Object modifiedPrefabInstance = null;
+            for (DebugModeEntry _parent = parent; _parent != null; _parent = _parent.parent)
+            {
+                if (_parent.Obj is not Object parentObj || parentObj == null)
+                    continue;
+
+                Undo.RecordObject(parentObj, "Change Value");
+                if (parentObj is Component component)
+                    Undo.RecordObject(component.gameObject, "Change Value"); // Required for at least name and tag properties
+
+                if (PrefabUtility.IsPartOfPrefabInstance(parentObj))
+                    modifiedPrefabInstance = parentObj;
+
+                break;
+            }
+
+            if (!ReferenceEquals(Obj, value) && value != null && (Obj == null || Obj.GetType() != value.GetType()))
+                PoolLists();
+
+            Obj = value;
+            Variable.Set(parent?.Obj, value);
+            Refresh();
+
+            if (modifiedPrefabInstance != null)
+                PrefabUtility.RecordPrefabInstancePropertyModifications(modifiedPrefabInstance); // Required for prefab modifications (without this, Redo doesn't work for prefab variables)
+        }
 
 		protected List<DebugModeEntry> PopList( int preferredSize = 8 )
 		{
