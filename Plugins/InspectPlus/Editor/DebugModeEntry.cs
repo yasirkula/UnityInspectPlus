@@ -377,6 +377,10 @@ namespace InspectPlusNamespace
 
             if (modifiedPrefabInstance != null)
                 PrefabUtility.RecordPrefabInstancePropertyModifications(modifiedPrefabInstance); // Required for prefab modifications (without this, Redo doesn't work for prefab variables)
+
+            // If parent object is a struct, apply the parent to its own parent because the parent object is a boxed copy of the original object
+            if (parent?.Obj is ValueType)
+                parent.SetValue(parent.Obj);
         }
 
 		protected List<DebugModeEntry> PopList( int preferredSize = 8 )
