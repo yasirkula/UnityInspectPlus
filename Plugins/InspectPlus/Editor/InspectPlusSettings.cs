@@ -60,6 +60,8 @@ namespace InspectPlusNamespace
 		public ObjectBrowserWindow.SortType FavoritesSortType = ObjectBrowserWindow.SortType.Name;
 		[HideInInspector]
 		public ObjectBrowserWindow.SortType HistorySortType = ObjectBrowserWindow.SortType.None;
+        [HideInInspector]
+        public bool SortDebugModeEntriesByName;
 
 		[Space]
 		[Tooltip( "Refresh and repaint interval of the Inspector in Normal mode" )]

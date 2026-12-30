@@ -122,10 +122,10 @@ namespace InspectPlusNamespace
 				setter( obj, value );
 		}
 
-		readonly int IComparable<VariableGetterHolder>.CompareTo( VariableGetterHolder other )
-		{
-			return name.CompareTo( other.name );
-		}
+        public readonly int CompareTo(VariableGetterHolder other)
+        {
+            return string.Compare(name, other.name, StringComparison.OrdinalIgnoreCase);
+        }
 	}
 
 	// Credit: http://stackoverflow.com/questions/724143/how-do-i-create-a-delegate-for-a-net-property

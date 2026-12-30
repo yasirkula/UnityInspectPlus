@@ -126,6 +126,9 @@ namespace InspectPlusNamespace
 							variables = PopList( childGetters.Length );
 							for( int i = 0; i < childGetters.Length; i++ )
 								variables.Add( new DebugModeEntry( this ) { Variable = childGetters[i] } );
+
+                            if (InspectPlusSettings.Instance.SortDebugModeEntriesByName)
+                                variables.Sort((e1, e2) => e1.Variable.CompareTo(e2.Variable));
 						}
 
 						for( int i = 0; i < variables.Count; i++ )

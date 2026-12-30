@@ -436,7 +436,32 @@ namespace InspectPlusNamespace
 			}
 
 			menu.AddItem( new GUIContent( "Debug Mode" ), debugMode, () => debugMode = !debugMode );
-			menu.AddSeparator( "" );
+            if (debugMode)
+            {
+                menu.AddItem(new GUIContent("Sort Entries by Name"), InspectPlusSettings.Instance.SortDebugModeEntriesByName, () =>
+                {
+                    InspectPlusSettings.Instance.SortDebugModeEntriesByName = !InspectPlusSettings.Instance.SortDebugModeEntriesByName;
+                    InspectPlusSettings.Instance.Save();
+
+                    // Apply changes to all windows in debug mode
+                    foreach (InspectPlusWindow window in windows)
+                    {
+                        if (!window.debugMode)
+                            continue;
+
+                        foreach (DebugModeEntry debugModeDrawer in window.debugModeDrawers)
+                        {
+                            if (debugModeDrawer.IsExpanded)
+                            {
+                                debugModeDrawer.PoolLists();
+                                debugModeDrawer.Refresh();
+                            }
+                        }
+                    }
+                });
+            }
+
+            menu.AddSeparator("");
 
 			if( showProjectWindow )
 			{
