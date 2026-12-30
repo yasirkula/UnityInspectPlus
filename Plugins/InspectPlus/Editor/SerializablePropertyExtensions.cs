@@ -879,7 +879,7 @@ namespace InspectPlusNamespace
 					int arrayEndIndex = pathElement.IndexOf( ']', arrayStartIndex + 1 );
 					int arrayElementIndex = int.Parse( pathElement.Substring( arrayStartIndex + 1, arrayEndIndex - arrayStartIndex - 1 ) );
 					if( i < path.Length - 1 )
-						setValues[i + 1] = GetFieldValue( setValues[i], pathElement, arrayElementIndex );
+						setValues[i + 1] = GetFieldValue( setValues[i], variableName, arrayElementIndex );
 					else
 						SetFieldValue( setValues[i], variableName, arrayElementIndex, value );
 				}
