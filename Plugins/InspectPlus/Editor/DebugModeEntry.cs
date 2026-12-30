@@ -300,8 +300,13 @@ namespace InspectPlusNamespace
 				newValue = EditorGUILayout.Vector4Field( GUIContent.none, (Vector4) Obj );
 			else if( Obj is Quaternion )
 				newValue = Quaternion.Euler( EditorGUILayout.Vector3Field( GUIContent.none, ( (Quaternion) Obj ).eulerAngles ) ); // Edit Quaternions as Euler angles
-			else if( Obj is Enum )
-				newValue = EditorGUILayout.EnumPopup( GUIContent.none, (Enum) Obj );
+            else if (Obj is Enum @enum)
+            {
+                if (Attribute.IsDefined(@enum.GetType(), typeof(FlagsAttribute)))
+                    newValue = EditorGUILayout.EnumFlagsField(GUIContent.none, @enum);
+                else
+                    newValue = EditorGUILayout.EnumPopup(GUIContent.none, @enum);
+            }
 			else if( Obj is Color )
 				newValue = EditorGUILayout.ColorField( GUIContent.none, (Color) Obj );
 			else if( Obj is Color32 )
