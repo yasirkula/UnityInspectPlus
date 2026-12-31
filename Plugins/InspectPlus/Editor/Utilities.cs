@@ -325,6 +325,33 @@ namespace InspectPlusNamespace
 #endif
         }
 
+        public static Type GetGenericArgumentFor(this Type type, Type genericTypeDefinition)
+        {
+            bool CheckType(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == genericTypeDefinition;
+
+            if (genericTypeDefinition.IsInterface)
+            {
+                if (CheckType(type))
+                    return type.GetGenericArguments()[0];
+
+                foreach (Type @interface in type.GetInterfaces())
+                {
+                    if (CheckType(@interface))
+                        return @interface.GetGenericArguments()[0];
+                }
+            }
+            else
+            {
+                for (; type != null; type = type.BaseType)
+                {
+                    if (CheckType(type))
+                        return type.GetGenericArguments()[0];
+                }
+            }
+
+            return null;
+        }
+
 		public static StringBuilder AppendType( this StringBuilder sb, Type type )
 		{
 			bool isCompilerGeneratedType = false;

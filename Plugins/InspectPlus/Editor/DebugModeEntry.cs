@@ -119,7 +119,7 @@ namespace InspectPlusNamespace
 						enumerableRoot = null;
 					}
 
-					if( !( Obj is ICollection ) ) // Display only the enumerable elements of ICollections
+                    if (Obj is Object || Obj is not IEnumerable || (Obj is not ICollection && Obj.GetType().GetGenericArgumentFor(typeof(ICollection<>)) == null)) // Display only the enumerable elements of ICollections
 					{
 						if( variables == null )
 						{
