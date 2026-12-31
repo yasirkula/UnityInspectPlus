@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using UnityEditor;
 using UnityEditorInternal;
@@ -442,113 +443,138 @@ namespace InspectPlusNamespace
         }
 	}
 
-	public class DebugModeEnumerableEntry : DebugModeEntry
-	{
-		private readonly struct EnumerableValueWrapper
-		{
-			public readonly DebugModeEnumerableEntry entry;
-			public readonly int index;
+    public class DebugModeEnumerableEntry : DebugModeEntry
+    {
+        private readonly struct EnumerableValueWrapper
+        {
+            public readonly DebugModeEnumerableEntry Entry;
+            public readonly int Index;
 
-			public EnumerableValueWrapper( DebugModeEnumerableEntry entry, int index )
-			{
-				this.entry = entry;
-				this.index = index;
-			}
+            public EnumerableValueWrapper(DebugModeEnumerableEntry entry, int index)
+            {
+                this.Entry = entry;
+                this.Index = index;
+            }
 
-			public readonly object GetValue( object obj )
-			{
-				return entry.GetEnumerableValue( index );
-			}
+            public readonly object GetValue(object obj)
+            {
+                return Entry.GetElementAt(Index);
+            }
 
-			public readonly void SetValue( object obj, object value )
-			{
-				entry.SetEnumerableValue( index, value );
-			}
-		}
+            public readonly void SetValue(object obj, object value)
+            {
+                Entry.SetElementAt(Index, value);
+            }
+        }
 
-		public DebugModeEnumerableEntry( DebugModeEntry parent ) : base( parent )
-		{
-		}
+        public DebugModeEnumerableEntry(DebugModeEntry parent) : base(parent)
+        {
+        }
 
-		protected override void RefreshInternal()
-		{
-			if( m_isExpanded )
-			{
-				Obj = parent.Obj;
+        protected override void RefreshInternal()
+        {
+            if (m_isExpanded)
+            {
+                Obj = parent.Obj;
+                variables ??= PopList(Obj is ICollection collection ? collection.Count : 8);
 
-				if( variables == null )
-					variables = PopList( Obj is ICollection ? ( (ICollection) Obj ).Count : 8 );
+                if (Obj is IList list)
+                {
+                    Type listType = list.GetType();
+                    Type elementType = typeof(object);
+                    if (listType.IsArray && listType.GetArrayRank() == 1)
+                        elementType = listType.GetElementType();
+                    else if (listType.IsGenericType)
+                        elementType = listType.GetGenericArguments()[0];
 
-				if( Obj is IList )
-				{
-					int count = ( (IList) Obj ).Count;
+                    // Add new entries to variables if there aren't enough entries
+                    for (int i = variables.Count; i < list.Count; i++)
+                        GetEntryAtIndex(i, elementType);
 
-					// Add new entries to variables if there aren't enough entries
-					for( int i = variables.Count; i < count; i++ )
-					{
-						Type listType = Obj.GetType();
-						Type elementType;
-						if( listType.IsArray && listType.GetArrayRank() == 1 )
-							elementType = listType.GetElementType();
-						else if( listType.IsGenericType )
-							elementType = listType.GetGenericArguments()[0];
-						else
-							elementType = typeof( object );
+                    PoolExcessiveVariables(list.Count);
+                }
+                else if (Obj is IDictionary dictionary)
+                {
+                    int index = 0;
+                    IDictionaryEnumerator enumerator = dictionary.GetEnumerator();
+                    while (enumerator.MoveNext())
+                        GetEntryAtIndex(index++, typeof(DictionaryEntry)).Obj = enumerator.Entry;
 
-						EnumerableValueWrapper valueWrapper = new EnumerableValueWrapper( this, i );
-						variables.Add( new DebugModeEntry( this ) { Variable = new VariableGetterHolder( i + ":", elementType, valueWrapper.GetValue, valueWrapper.SetValue ) } );
-					}
+                    PoolExcessiveVariables(index);
+                }
+                else
+                {
+                    int index = 0;
+                    foreach (object element in (IEnumerable)Obj)
+                        GetEntryAtIndex(index++, typeof(object)).Obj = element;
 
-					// Remove excessive entries from variables
-					for( int i = variables.Count - 1; i >= count; i-- )
-					{
-						variables[i].PoolLists();
-						variables.RemoveAt( i );
-					}
-				}
-				else
-				{
-					int index = 0;
-					foreach( object element in (IEnumerable) Obj )
-					{
-						DebugModeEntry entry;
-						if( index < variables.Count )
-							entry = variables[index];
-						else
-						{
-							EnumerableValueWrapper valueWrapper = new EnumerableValueWrapper( this, index );
-							entry = new DebugModeEntry( this ) { Variable = new VariableGetterHolder( index + ":", typeof( object ), valueWrapper.GetValue, valueWrapper.SetValue ) };
-							variables.Add( entry );
-						}
+                    PoolExcessiveVariables(index);
+                }
 
-						entry.Obj = element;
-						index++;
-					}
+                for (int i = 0; i < variables.Count; i++)
+                    variables[i].Refresh();
+            }
+        }
 
-					for( int i = variables.Count - 1; i >= index; i-- )
-					{
-						variables[i].PoolLists();
-						variables.RemoveAt( i );
-					}
-				}
+        private DebugModeEntry GetEntryAtIndex(int index, Type variableType)
+        {
+            if (index < variables.Count)
+                return variables[index];
 
-				for( int i = 0; i < variables.Count; i++ )
-					variables[i].Refresh();
-			}
-		}
+            EnumerableValueWrapper valueWrapper = new(this, index);
+            DebugModeEntry entry = new(this) { Variable = new(index + ":", variableType, valueWrapper.GetValue, valueWrapper.SetValue) };
+            variables.Add(entry);
+            return entry;
+        }
 
-		private object GetEnumerableValue( int index )
-		{
-			if( Obj is IList )
-				return ( (IList) Obj )[index];
+        private void PoolExcessiveVariables(int count)
+        {
+            for (int i = variables.Count - 1; i >= count; i--)
+            {
+                variables[i].PoolLists();
+                variables.RemoveAt(i);
+            }
+        }
 
-			return variables[index].Obj;
-		}
+        private object GetElementAt(int index)
+        {
+            if (Obj is IList list)
+                return list[index];
 
-		private void SetEnumerableValue( int index, object value )
-		{
-			if( Obj is IList )
-				( (IList) Obj )[index] = value;
-		}
-	}
+            return variables[index].Obj;
+        }
+
+        private void SetElementAt(int index, object value)
+        {
+            if (Obj is IList list)
+                list[index] = value;
+            else if (Obj is IDictionary dictionary)
+            {
+                IDictionaryEnumerator enumerator = dictionary.GetEnumerator();
+                for (int i = 0; i <= index; i++)
+                    enumerator.MoveNext();
+
+                DictionaryEntry oldEntry = enumerator.Entry;
+                DictionaryEntry newEntry = (DictionaryEntry)value;
+                if (!oldEntry.Key.Equals(newEntry.Key))
+                    dictionary.Remove(oldEntry.Key);
+
+                dictionary[newEntry.Key] = newEntry.Value;
+            }
+            else if (Obj.GetType() is Type enumeratorType && enumeratorType.IsGenericType && typeof(HashSet<>).IsAssignableFrom(enumeratorType.GetGenericTypeDefinition()))
+            {
+                int i = 0;
+                foreach (object element in (IEnumerable)Obj)
+                {
+                    if (index == i++)
+                    {
+                        enumeratorType.GetMethod("Remove", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { element });
+                        break;
+                    }
+                }
+
+                enumeratorType.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { value });
+            }
+        }
+    }
 }
