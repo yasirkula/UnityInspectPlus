@@ -445,28 +445,6 @@ namespace InspectPlusNamespace
 
     public class DebugModeEnumerableEntry : DebugModeEntry
     {
-        private readonly struct EnumerableValueWrapper
-        {
-            public readonly DebugModeEnumerableEntry Entry;
-            public readonly int Index;
-
-            public EnumerableValueWrapper(DebugModeEnumerableEntry entry, int index)
-            {
-                this.Entry = entry;
-                this.Index = index;
-            }
-
-            public readonly object GetValue(object obj)
-            {
-                return Entry.GetElementAt(Index);
-            }
-
-            public readonly void SetValue(object obj, object value)
-            {
-                Entry.SetElementAt(Index, value);
-            }
-        }
-
         public DebugModeEnumerableEntry(DebugModeEntry parent) : base(parent)
         {
         }
@@ -518,13 +496,10 @@ namespace InspectPlusNamespace
 
         private DebugModeEntry GetEntryAtIndex(int index, Type variableType)
         {
-            if (index < variables.Count)
-                return variables[index];
+            if (index >= variables.Count)
+                variables.Add(new(this) { Variable = new(index + ":", variableType, _ => GetElementAt(index), (_, value) => SetElementAt(index, value)) });
 
-            EnumerableValueWrapper valueWrapper = new(this, index);
-            DebugModeEntry entry = new(this) { Variable = new(index + ":", variableType, valueWrapper.GetValue, valueWrapper.SetValue) };
-            variables.Add(entry);
-            return entry;
+            return variables[index];
         }
 
         private void PoolExcessiveVariables(int count)
