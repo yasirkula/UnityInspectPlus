@@ -215,25 +215,36 @@ namespace InspectPlusNamespace
 			}
 		}
 
-		private bool DrawFoldout()
-		{
-			Rect rect = GUILayoutUtility.GetRect( EditorGUIUtility.fieldWidth, EditorGUIUtility.fieldWidth, EditorGUIUtility.singleLineHeight, EditorGUIUtility.singleLineHeight, EditorStyles.foldout );
-			bool isExpanded = EditorGUI.Foldout( rect, m_isExpanded, guiContent, true, EditorStyles.foldout );
-			if( Event.current.type == EventType.MouseDown && Event.current.button == 1 && rect.Contains( Event.current.mousePosition ) )
-			{
-				GenericMenu menu = new();
-				menu.AddItem( new GUIContent( "Search" ), false, () => StringInputDialog.Show( "Enter search term:", searchTerm, SetSearchTerm ) );
-				if( !string.IsNullOrEmpty( searchTerm ) )
-					menu.AddItem( new GUIContent( "Reset Search" ), false, () => SetSearchTerm( null ) );
+        private bool DrawFoldout()
+        {
+            Rect rect = GUILayoutUtility.GetRect(EditorGUIUtility.fieldWidth, EditorGUIUtility.fieldWidth, EditorGUIUtility.singleLineHeight, EditorGUIUtility.singleLineHeight, EditorStyles.foldout);
+            bool isExpanded = EditorGUI.Foldout(rect, m_isExpanded, guiContent, true, EditorStyles.foldout);
+            if (Event.current.type == EventType.MouseDown && Event.current.button == 1 && rect.Contains(Event.current.mousePosition))
+            {
+                GenericMenu menu = new();
+                FillContextMenu(menu);
+                menu.ShowAsContext();
+            }
 
-                if (Obj != null && Obj is not ValueType)
-                    menu.AddItem(new GUIContent("Set to Null"), false, () => SetValue(null));
+            return isExpanded;
+        }
 
-				menu.ShowAsContext();
-			}
+        protected virtual void FillContextMenu(GenericMenu menu)
+        {
+            menu.AddItem(new GUIContent("Search"), false, () => StringInputDialog.Show("Enter search term:", searchTerm, SetSearchTerm));
+            if (!string.IsNullOrEmpty(searchTerm))
+                menu.AddItem(new GUIContent("Reset Search"), false, () => SetSearchTerm(null));
 
-			return isExpanded;
-		}
+            if (Obj != null && Obj is not ValueType)
+                menu.AddItem(new GUIContent("Set to Null"), false, () => SetValue(null));
+
+            if (parent is DebugModeEnumerableEntry enumerableParent && !enumerableParent.Obj.GetType().IsArray)
+                menu.AddItem(new GUIContent("Remove"), false, () => enumerableParent.RemoveEntry(this));
+
+            /// <see cref="enumerableRoot"/> is flattened, copy its context menu here.
+            if (enumerableRoot != null && variables == null)
+                enumerableRoot.FillContextMenu(menu);
+        }
 
 		private bool DrawValueOnGUI()
 		{
@@ -449,6 +460,14 @@ namespace InspectPlusNamespace
         {
         }
 
+        protected override void FillContextMenu(GenericMenu menu)
+        {
+            base.FillContextMenu(menu);
+
+            if (Obj is IList && !Obj.GetType().IsArray)
+                menu.AddItem(new GUIContent("Add Element"), false, AddNewElement);
+        }
+
         protected override void RefreshInternal()
         {
             if (m_isExpanded)
@@ -458,14 +477,8 @@ namespace InspectPlusNamespace
 
                 if (Obj is IList list)
                 {
-                    Type listType = list.GetType();
-                    Type elementType = typeof(object);
-                    if (listType.IsArray && listType.GetArrayRank() == 1)
-                        elementType = listType.GetElementType();
-                    else if (listType.IsGenericType)
-                        elementType = listType.GetGenericArguments()[0];
-
                     // Add new entries to variables if there aren't enough entries
+                    Type elementType = GetElementType();
                     for (int i = variables.Count; i < list.Count; i++)
                         GetEntryAtIndex(i, elementType);
 
@@ -502,6 +515,11 @@ namespace InspectPlusNamespace
             return variables[index];
         }
 
+        public void RemoveEntry(DebugModeEntry entry)
+        {
+            RemoveElementAt(variables.IndexOf(entry));
+        }
+
         private void PoolExcessiveVariables(int count)
         {
             for (int i = variables.Count - 1; i >= count; i--)
@@ -509,6 +527,17 @@ namespace InspectPlusNamespace
                 variables[i].PoolLists();
                 variables.RemoveAt(i);
             }
+        }
+
+        private Type GetElementType()
+        {
+            Type enumerableType = Obj.GetType();
+            if (enumerableType.IsArray && enumerableType.GetArrayRank() == 1)
+                return enumerableType.GetElementType();
+            else if (enumerableType.IsGenericType)
+                return enumerableType.GetGenericArguments()[0];
+            else
+                return typeof(object);
         }
 
         private object GetElementAt(int index)
@@ -536,19 +565,47 @@ namespace InspectPlusNamespace
 
                 dictionary[newEntry.Key] = newEntry.Value;
             }
-            else if (Obj.GetType() is Type enumeratorType && enumeratorType.IsGenericType && typeof(HashSet<>).IsAssignableFrom(enumeratorType.GetGenericTypeDefinition()))
+            else if (Obj.GetType().GetGenericArgumentFor(typeof(ISet<>)) != null)
             {
                 int i = 0;
                 foreach (object element in (IEnumerable)Obj)
                 {
                     if (index == i++)
                     {
-                        enumeratorType.GetMethod("Remove", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { element });
+                        Obj.GetType().GetMethod("Remove", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { element });
                         break;
                     }
                 }
 
-                enumeratorType.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { value });
+                Obj.GetType().GetMethod("Add", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { value });
+            }
+
+            Refresh();
+        }
+
+        private void RemoveElementAt(int index)
+        {
+            if (Obj is IList list)
+                list.RemoveAt(index);
+            else if (Obj is IDictionary dictionary)
+                dictionary.Remove(((DictionaryEntry)variables[index].Obj).Key);
+            else if (Obj.GetType().GetGenericArgumentFor(typeof(ISet<>)) != null)
+                Obj.GetType().GetMethod("Remove", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { variables[index].Obj });
+
+            Refresh();
+        }
+
+        private void AddNewElement()
+        {
+            if (Obj is IList list)
+            {
+                Type elementType = GetElementType();
+                if (typeof(Object).IsAssignableFrom(elementType))
+                    list.Add(null);
+                else if (list.Count > 0 && list[^1] != null)
+                    list.Add(Activator.CreateInstance(list[^1].GetType(), true));
+                else if (!elementType.IsInterface)
+                    list.Add(Activator.CreateInstance(elementType, true));
             }
         }
     }
