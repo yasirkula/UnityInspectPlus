@@ -26,6 +26,49 @@ namespace InspectPlusNamespace
             public SerializedData EnumerableRoot;
         }
 
+        protected readonly struct UndoableEditScope : IDisposable
+        {
+            private readonly DebugModeEntry entry;
+            private readonly bool autoRefreshOnDispose;
+            private readonly Object modifiedPrefabInstance;
+
+            public UndoableEditScope(DebugModeEntry entry, bool autoRefreshOnDispose = true)
+            {
+                this.entry = entry;
+                this.autoRefreshOnDispose = autoRefreshOnDispose;
+                modifiedPrefabInstance = null;
+
+                for (DebugModeEntry parent = entry.parent; parent != null; parent = parent.parent)
+                {
+                    if (parent.Obj is not Object parentObj || parentObj == null)
+                        continue;
+
+                    Undo.RecordObject(parentObj, "Change Value");
+                    if (parentObj is Component component)
+                        Undo.RecordObject(component.gameObject, "Change Value"); // Required for at least name and tag properties
+
+                    if (PrefabUtility.IsPartOfPrefabInstance(parentObj))
+                        modifiedPrefabInstance = parentObj;
+
+                    return;
+                }
+            }
+
+            public void Dispose()
+            {
+                // Required for prefab modifications (without this, Redo doesn't work for prefab variables)
+                if (modifiedPrefabInstance != null)
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(modifiedPrefabInstance);
+
+                if (autoRefreshOnDispose)
+                    entry.Refresh();
+
+                // If parent object is a struct, apply the parent to its own parent because the parent object is a boxed copy of the original object
+                if (entry.parent?.Obj is ValueType)
+                    entry.parent.SetValue(entry.parent.Obj);
+            }
+        }
+
 		protected bool m_isExpanded;
 		public bool IsExpanded
 		{
@@ -364,35 +407,13 @@ namespace InspectPlusNamespace
 
         protected void SetValue(object value)
         {
-            Object modifiedPrefabInstance = null;
-            for (DebugModeEntry _parent = parent; _parent != null; _parent = _parent.parent)
-            {
-                if (_parent.Obj is not Object parentObj || parentObj == null)
-                    continue;
-
-                Undo.RecordObject(parentObj, "Change Value");
-                if (parentObj is Component component)
-                    Undo.RecordObject(component.gameObject, "Change Value"); // Required for at least name and tag properties
-
-                if (PrefabUtility.IsPartOfPrefabInstance(parentObj))
-                    modifiedPrefabInstance = parentObj;
-
-                break;
-            }
+            using var _ = new UndoableEditScope(this);
 
             if (!ReferenceEquals(Obj, value) && value != null && (Obj == null || Obj.GetType() != value.GetType()))
                 PoolLists();
 
             Obj = value;
             Variable.Set(parent?.Obj, value);
-            Refresh();
-
-            if (modifiedPrefabInstance != null)
-                PrefabUtility.RecordPrefabInstancePropertyModifications(modifiedPrefabInstance); // Required for prefab modifications (without this, Redo doesn't work for prefab variables)
-
-            // If parent object is a struct, apply the parent to its own parent because the parent object is a boxed copy of the original object
-            if (parent?.Obj is ValueType)
-                parent.SetValue(parent.Obj);
         }
 
 		protected List<DebugModeEntry> PopList( int preferredSize = 8 )
@@ -585,18 +606,20 @@ namespace InspectPlusNamespace
 
         private void RemoveElementAt(int index)
         {
+            using var _ = new UndoableEditScope(this);
+
             if (Obj is IList list)
                 list.RemoveAt(index);
             else if (Obj is IDictionary dictionary)
                 dictionary.Remove(((DictionaryEntry)variables[index].Obj).Key);
             else if (Obj.GetType().GetGenericArgumentFor(typeof(ISet<>)) != null)
                 Obj.GetType().GetMethod("Remove", BindingFlags.Public | BindingFlags.Instance).Invoke(Obj, new object[] { variables[index].Obj });
-
-            Refresh();
         }
 
         private void AddNewElement()
         {
+            using var _ = new UndoableEditScope(this);
+
             if (Obj is IList list)
             {
                 Type elementType = GetElementType();
