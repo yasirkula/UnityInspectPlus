@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Text;
 using UnityEditor;
 using UnityEditorInternal;
@@ -625,10 +626,18 @@ namespace InspectPlusNamespace
                 Type elementType = GetElementType();
                 if (typeof(Object).IsAssignableFrom(elementType))
                     list.Add(null);
-                else if (list.Count > 0 && list[^1] != null)
-                    list.Add(Activator.CreateInstance(list[^1].GetType(), true));
-                else if (!elementType.IsInterface)
-                    list.Add(Activator.CreateInstance(elementType, true));
+                else if (elementType == typeof(string))
+                    list.Add(string.Empty);
+                else
+                {
+                    if (list.Count > 0 && list[^1] != null)
+                        elementType = list[^1].GetType();
+
+                    if (elementType.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) != null)
+                        list.Add(Activator.CreateInstance(elementType, true));
+                    else
+                        list.Add(FormatterServices.GetUninitializedObject(elementType));
+                }
             }
         }
     }
